@@ -1,7 +1,8 @@
 <script setup>
 import axios from 'axios'
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import ArtworkCard from '../components/ArtworkCard.vue'
+import { findFallbackArtworkImages } from '../artworkImages.js'
 
 const artworks = ref([])
 const iiifUrl = ref('')
@@ -11,6 +12,8 @@ const searchInput = ref('')
 const searchTerm = ref('')
 const page = ref(1)
 const totalPages = ref(0)
+const fallbackImages = ref(null)
+let fallbackLookup
 
 const pageSize = 12
 // The search endpoint only lets clients page through the first 10,000 hits.
@@ -22,6 +25,9 @@ async function loadArtworks(requestedPage = 1) {
   page.value = requestedPage
   loading.value = true
   error.value = ''
+  fallbackLookup?.abort()
+  fallbackLookup = undefined
+  fallbackImages.value = null
 
   try {
     const { data } = await axios.get('https://api.artic.edu/api/v1/artworks/search', {
@@ -68,6 +74,19 @@ async function loadArtworks(requestedPage = 1) {
   }
 }
 
+async function loadFallbackImages() {
+  if (fallbackLookup) return
+
+  const lookup = new AbortController()
+  fallbackLookup = lookup
+  try {
+    const images = await findFallbackArtworkImages(artworks.value.map(artwork => artwork.id), lookup.signal)
+    if (!lookup.signal.aborted) fallbackImages.value = images
+  } catch {
+    if (!lookup.signal.aborted) fallbackImages.value = {}
+  }
+}
+
 function searchArtworks() {
   if (loading.value) return
 
@@ -77,6 +96,7 @@ function searchArtworks() {
 }
 
 onMounted(() => loadArtworks())
+onBeforeUnmount(() => fallbackLookup?.abort())
 </script>
 
 <template>
@@ -145,7 +165,13 @@ onMounted(() => loadArtworks())
         :key="artwork.id"
         class="column is-half-tablet is-one-third-desktop"
       >
-        <ArtworkCard :artwork="artwork" :iiif-url="iiifUrl" />
+        <ArtworkCard
+          :artwork="artwork"
+          :iiif-url="iiifUrl"
+          :fallback-image="fallbackImages?.[artwork.id]"
+          :looking-for-fallback="fallbackImages === null"
+          @image-error="loadFallbackImages"
+        />
       </div>
     </div>
   </section>

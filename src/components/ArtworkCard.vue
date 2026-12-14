@@ -1,7 +1,7 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
-defineProps({
+const props = defineProps({
   artwork: {
     type: Object,
     required: true,
@@ -10,21 +10,42 @@ defineProps({
     type: String,
     required: true,
   },
+  fallbackImage: Object,
+  lookingForFallback: Boolean,
 })
 
-const imageFailed = ref(false)
+const emit = defineEmits(['image-error'])
+const museumImageFailed = ref(false)
+const fallbackImageFailed = ref(false)
+
+const showingFallback = computed(() => museumImageFailed.value && !fallbackImageFailed.value && props.fallbackImage)
+const imageUrl = computed(() => {
+  if (museumImageFailed.value) return showingFallback.value?.url
+  return props.iiifUrl + '/' + props.artwork.image_id + '/full/843,/0/default.jpg'
+})
+
+function handleImageError() {
+  if (museumImageFailed.value) {
+    fallbackImageFailed.value = true
+  } else {
+    museumImageFailed.value = true
+    emit('image-error')
+  }
+}
 </script>
 
 <template>
   <article class="card artwork-card">
     <figure class="image artwork-image m-0">
       <img
-        v-if="artwork.image_id && !imageFailed"
-        :src="iiifUrl + '/' + artwork.image_id + '/full/843,/0/default.jpg'"
+        v-if="imageUrl"
+        :key="imageUrl"
+        :src="imageUrl"
         :alt="artwork.thumbnail?.alt_text || artwork.title"
         loading="lazy"
-        @error="imageFailed = true"
+        @error="handleImageError"
       />
+      <figcaption v-else-if="lookingForFallback">Laadin pilti…</figcaption>
       <figcaption v-else class="image-fallback">
         <p class="mb-1 has-text-weight-semibold">Pilt pole saadaval</p>
         <p v-if="artwork.thumbnail?.alt_text" class="is-size-7 mb-0" lang="en">
@@ -46,6 +67,11 @@ const imageFailed = ref(false)
       <p class="mb-1">{{ artwork.artist_title || 'Tundmatu kunstnik' }}</p>
       <p class="has-text-grey is-size-7 mb-0" lang="en">
         {{ [artwork.date_display, artwork.medium_display].filter(Boolean).join(' · ') }}
+      </p>
+      <p v-if="showingFallback" class="is-size-7 mt-2 mb-0">
+        <a :href="showingFallback.sourceUrl" target="_blank" rel="noopener noreferrer">
+          Pilt: {{ showingFallback.sourceName }}
+        </a>
       </p>
     </div>
   </article>
