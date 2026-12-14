@@ -7,10 +7,19 @@ const artworks = ref([])
 const iiifUrl = ref('')
 const loading = ref(false)
 const error = ref('')
+const searchInput = ref('')
+const searchTerm = ref('')
+const page = ref(1)
+const totalPages = ref(0)
 
-async function loadArtworks() {
+const pageSize = 12
+// The search endpoint only lets clients page through the first 10,000 hits.
+const maxPages = Math.floor(10000 / pageSize)
+
+async function loadArtworks(requestedPage = 1) {
   if (loading.value) return
 
+  page.value = requestedPage
   loading.value = true
   error.value = ''
 
@@ -18,7 +27,9 @@ async function loadArtworks() {
     const { data } = await axios.get('https://api.artic.edu/api/v1/artworks/search', {
       params: {
         params: JSON.stringify({
-          limit: 12,
+          q: searchTerm.value || undefined,
+          page: requestedPage,
+          limit: pageSize,
           fields: ['id', 'title', 'artist_title', 'date_display', 'medium_display', 'image_id', 'thumbnail'],
           query: {
             bool: {
@@ -36,17 +47,27 @@ async function loadArtworks() {
       timeout: 10000,
     })
 
-    if (!Array.isArray(data?.data) || !data.config?.iiif_url) {
+    if (!Array.isArray(data?.data) || !data.config?.iiif_url ||
+        !Number.isInteger(data.pagination?.total_pages)) {
       throw new Error('Unexpected artwork response')
     }
 
     artworks.value = data.data
     iiifUrl.value = data.config.iiif_url
+    totalPages.value = Math.min(data.pagination.total_pages, maxPages)
   } catch {
     error.value = 'Teoste laadimine ebaõnnestus. Proovi uuesti.'
   } finally {
     loading.value = false
   }
+}
+
+function searchArtworks() {
+  if (loading.value) return
+
+  searchTerm.value = searchInput.value.trim()
+  totalPages.value = 0
+  loadArtworks()
 }
 
 onMounted(() => loadArtworks())
@@ -62,12 +83,50 @@ onMounted(() => loadArtworks())
       <p>Avasta Chicago Kunstiinstituudi vabakasutuses teoseid.</p>
     </header>
 
+    <form class="gallery-search mb-5" role="search" @submit.prevent="searchArtworks">
+      <label class="label" for="artwork-search">Otsi teost või kunstnikku</label>
+      <div class="field has-addons">
+        <div class="control is-expanded">
+          <input
+            id="artwork-search"
+            v-model="searchInput"
+            class="input"
+            type="search"
+            placeholder="Näiteks Monet"
+          />
+        </div>
+        <div class="control">
+          <button class="button is-link" type="submit" :disabled="loading">Otsi</button>
+        </div>
+      </div>
+    </form>
+
+    <nav v-if="totalPages > 1" class="buttons mb-4" aria-label="Galerii leheküljed">
+      <button
+        class="button"
+        type="button"
+        :disabled="loading || !!error || page <= 1"
+        @click="loadArtworks(page - 1)"
+      >
+        Eelmine
+      </button>
+      <p class="px-2 mb-2" role="status">Leht {{ page }} / {{ totalPages }}</p>
+      <button
+        class="button"
+        type="button"
+        :disabled="loading || !!error || page >= totalPages"
+        @click="loadArtworks(page + 1)"
+      >
+        Järgmine
+      </button>
+    </nav>
+
     <p v-if="loading" class="notification is-info is-light" role="status">
       Laadin teoseid…
     </p>
     <div v-else-if="error" class="notification is-danger is-light">
       <p role="alert">{{ error }}</p>
-      <button class="button is-danger is-light" type="button" @click="loadArtworks">
+      <button class="button is-danger is-light" type="button" @click="loadArtworks(page)">
         Proovi uuesti
       </button>
     </div>
@@ -99,4 +158,7 @@ onMounted(() => loadArtworks())
   letter-spacing: -0.035em;
 }
 
+.gallery-search {
+  max-width: 32rem;
+}
 </style>
