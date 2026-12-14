@@ -27,12 +27,18 @@ async function loadArtworks(requestedPage = 1) {
     const { data } = await axios.get('https://api.artic.edu/api/v1/artworks/search', {
       params: {
         params: JSON.stringify({
-          q: searchTerm.value || undefined,
           page: requestedPage,
           limit: pageSize,
           fields: ['id', 'title', 'artist_title', 'date_display', 'medium_display', 'image_id', 'thumbnail'],
           query: {
             bool: {
+              must: searchTerm.value ? [{
+                multi_match: {
+                  query: searchTerm.value,
+                  fields: ['title^2', 'artist_title'],
+                  operator: 'and',
+                },
+              }] : [],
               filter: [
                 { term: { is_public_domain: true } },
                 { exists: { field: 'image_id' } },
