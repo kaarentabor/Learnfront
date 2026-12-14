@@ -5,6 +5,7 @@ import ToDo from './pages/ToDo.vue'
 import Modals from './pages/Modals.vue'
 import Important from './pages/Important.vue'
 import Messages from './pages/Messages.vue'
+import ArtGallery from './pages/ArtGallery.vue'
 import './style.scss'
 
 const router = createRouter({
@@ -15,6 +16,7 @@ const router = createRouter({
     { path: '/modals', name: 'Modals', component: Modals },
     { path: '/important', name: 'Important', component: Important },
     { path: '/messages', name: 'Messages', component: Messages },
+    { path: '/kunst', name: 'Kunstigalerii', component: ArtGallery },
   ],
 })
 
